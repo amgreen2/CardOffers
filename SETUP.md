@@ -4,7 +4,7 @@ The page is https://amgreen2.github.io/CardOffers/
 
 ## Update the shortcut you already have
 
-You do not rebuild the whole shortcut.
+You do not rebuild the whole shortcut. If Setup says a new version is available, reload the page first. Copy shortcut script then fetches the current script instead of a stale saved copy. `Capture Only` and `Capture and add all` match regardless of capitalization.
 
 1. Add **Choose from Menu** as the first action. The two choices are exactly `Capture only` and `Capture and add all`. Leave **Run JavaScript on Webpage** and everything under it below the menu, not inside only one choice.
 2. On this page, tap **Setup**, then **Copy shortcut script**. Replace the old JavaScript with that new line.
