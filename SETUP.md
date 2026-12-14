@@ -6,12 +6,12 @@ The page is https://amgreen2.github.io/CardOffers/
 
 You do not rebuild the whole shortcut. If Setup says a new version is available, reload the page first. Copy shortcut script then fetches the current script instead of a stale saved copy. `Capture Only` and `Capture and add all` match regardless of capitalization.
 
-1. Add **Choose from Menu** as the first action. The two choices are exactly `Capture only` and `Capture and add all`. Leave **Run JavaScript on Webpage** and everything under it below the menu, not inside only one choice.
+1. Add **Choose from Menu** as the first action. The three choices are `Capture only`, `Capture and add all`, and `Capture with debug`. Capitalization does not matter. Leave **Run JavaScript on Webpage** and everything under it below the menu, not inside only one choice.
 2. On this page, tap **Setup**, then **Copy shortcut script**. Replace the old JavaScript with that new line.
 3. The line ends with `("capture")`. Delete the word `capture`, keep the quotes, and put the menu’s **Chosen Item** inside the quotes.
 4. Leave Copy to Clipboard, Get Dictionary, the `summary` value, and Show Notification as they are.
 
-**Capture only** reads the offers. **Capture and add all** presses Add, Add to Card, +, or Activate on offers that are not added yet, up to 12 per run, then reads the page. Run it again for the rest. It does not press See all, Show more, or a whole offer tile, because on Chase that tile can open the offer. If the page changes, go back to the list and run it again.
+**Capture only** reads the offers. **Capture and add all** presses Add, Add to Card, Enroll, +, or Activate on offers that are not added yet, up to 12 per run, then reads the page. Run it again for the rest. It does not press See all, Show more, or a whole offer tile, because on Chase that tile can open the offer. If the page changes, go back to the list and run it again. **Capture with debug** reads the offers and includes a sanitized page report. The notification says “Debug included — paste the clipboard to Builder.” Then open this page, tap Import, and use **Copy debug report**. You can still add `?cardoffersdebug=1` to the bank address instead.
 
 When a page does not show the card, pick the card once. The next import of that same page uses that card. Change or forget the match under **Cards → Remembered pages**. The bank’s account id is not saved.
 
@@ -67,7 +67,7 @@ Search examples: `cvs`, `walgreen`, `bath and body`. **Soon** means it expires w
 
 ## If a capture finds nothing
 
-Import it anyway. An empty capture does not erase saved offers. Then **Setup** → **Save debug report**. That file is tags, classes, and short text, with passwords and full account numbers removed. Read it, then send it with the bank name (not your full card number) so the reader can be updated.
+Import it anyway. An empty capture does not erase saved offers. Then **Setup** → **Copy debug report**. That file is tags, classes, and short text, with passwords and full account numbers removed. Read it, then send it with the bank name (not your full card number) so the reader can be updated.
 
 To force a report when some offers were found, add `?cardoffersdebug=1` in the address bar before any `#`, run the shortcut, and save the debug report again.
 
