@@ -1,6 +1,19 @@
 # Card Offers on your iPhone
 
-The page is https://amgreen2.github.io/cardoffers/
+The page is https://amgreen2.github.io/CardOffers/
+
+## Update the shortcut you already have
+
+You do not rebuild the whole shortcut.
+
+1. Add **Choose from Menu** as the first action. The two choices are exactly `Capture only` and `Capture and add all`. Leave **Run JavaScript on Webpage** and everything under it below the menu, not inside only one choice.
+2. On this page, tap **Setup**, then **Copy shortcut script**. Replace the old JavaScript with that new line.
+3. The line ends with `("capture")`. Delete the word `capture`, keep the quotes, and put the menu’s **Chosen Item** inside the quotes.
+4. Leave Copy to Clipboard, Get Dictionary, the `summary` value, and Show Notification as they are.
+
+**Capture only** reads the offers. **Capture and add all** presses Add, Add to Card, +, or Activate on offers that are not added yet, up to 12 per run, then reads the page. Run it again for the rest. It does not press See all, Show more, or a whole offer tile, because on Chase that tile can open the offer. If the page changes, go back to the list and run it again.
+
+When a page does not show the card, pick the card once. The next import of that same page uses that card. Change or forget the match under **Cards → Remembered pages**. The bank’s account id is not saved.
 
 It reads offers from a bank page you already have open in Safari. It does not ask for your password, and it does not send the offers anywhere. Your cards show up here only after you import a capture. This site does not contain your card numbers.
 
@@ -17,7 +30,7 @@ On your iPhone, in Safari:
 5. Under **Build and deployment**, choose **Deploy from a branch**.
 6. Branch: **main**. Folder: **/ (root)**. Save.
 
-Free GitHub Pages only works on a **public** repository. This one is public. Wait a few minutes, then open https://amgreen2.github.io/cardoffers/ . If that 404s, try https://amgreen2.github.io/CardOffers/ .
+The live page is https://amgreen2.github.io/CardOffers/ .
 
 Bookmark that page. Tap Share → **Add to Home Screen** → name it **Card Offers**. Always import and search from that icon. A normal Safari tab keeps a separate copy of the saved offers.
 
