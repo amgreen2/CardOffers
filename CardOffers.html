@@ -1105,12 +1105,8 @@ function loadCardOffersRates() {
     return { category: category, percent: percent, note: note || "" };
   }
 
-  function baseProfile(issuer, last4, product) {
+  function blankRates() {
     return {
-      issuer: issuer,
-      last4: String(last4 || ""),
-      product: product || "",
-      cardKey: cardKey(issuer, last4),
       assumption: true,
       needsRates: false,
       edited: false,
@@ -1122,70 +1118,95 @@ function loadCardOffersRates() {
     };
   }
 
-  function defaultProfiles() {
-    var flex = baseProfile("chase", "0256", "Freedom Flex");
-    flex.rows = [
-      row("rotating", 5, "This quarter, after you activate it"),
-      row("dining", 3, ""),
-      row("drugstores", 3, ""),
-      row("everything", 1, "")
-    ];
-    var amazon = baseProfile("chase", "6714", "Amazon Prime Visa");
-    amazon.rows = [
-      row("amazon", 5, ""),
-      row("whole-foods", 5, ""),
-      row("dining", 2, ""),
-      row("gas", 2, ""),
-      row("transit", 2, ""),
-      row("everything", 1, "")
-    ];
-    var amex = baseProfile("amex", "1006", "Blue Business Cash");
-    amex.rows = [row("everything", 2, "Up to $50,000 a year, then 1%")];
-    var citi = baseProfile("citi", "8925", "Citi Custom Cash");
-    citi.rows = [
-      row("custom", 5, "Top category this cycle, up to $500"),
-      row("everything", 1, "")
-    ];
-    var plain = [
-      baseProfile("usbank", "5945", "U.S. Bank"),
-      baseProfile("chase", "9933", "Chase"),
-      baseProfile("chase", "5827", "Chase")
-    ];
-    plain.forEach(function (profile) {
-      profile.needsRates = true;
-      profile.rows = [row("everything", 1, "")];
-    });
-    return [flex, amazon, amex, citi].concat(plain);
+  function makeTemplate(id, label, issuer, product, match, rows, needsRates) {
+    var template = blankRates();
+    template.id = id;
+    template.label = label;
+    template.issuer = issuer;
+    template.product = product;
+    template.match = match;
+    template.needsRates = !!needsRates;
+    template.rows = rows;
+    return template;
   }
 
-  function genericProfile(issuer, last4, product) {
-    var profile = baseProfile(issuer, last4, product || "Card");
-    profile.needsRates = true;
-    profile.rows = [row("everything", 1, "")];
+  function templates() {
+    return [
+      makeTemplate("freedom-flex", "Freedom Flex", "chase", "Freedom Flex", ["freedom flex"], [
+        row("rotating", 5, "This quarter, after you activate it"),
+        row("dining", 3, ""),
+        row("drugstores", 3, ""),
+        row("everything", 1, "")
+      ], false),
+      makeTemplate("amazon-prime", "Amazon Prime Visa", "chase", "Amazon Prime Visa", ["amazon prime"], [
+        row("amazon", 5, ""),
+        row("whole-foods", 5, ""),
+        row("dining", 2, ""),
+        row("gas", 2, ""),
+        row("transit", 2, ""),
+        row("everything", 1, "")
+      ], false),
+      makeTemplate("blue-business-cash", "Blue Business Cash", "amex", "Blue Business Cash", ["blue business cash"], [
+        row("everything", 2, "Up to $50,000 a year, then 1%")
+      ], false),
+      makeTemplate("custom-cash", "Citi Custom Cash", "citi", "Citi Custom Cash", ["custom cash"], [
+        row("custom", 5, "Top category this cycle, up to $500"),
+        row("everything", 1, "")
+      ], false),
+      makeTemplate("flat", "Set your rates", "", "", [], [
+        row("everything", 1, "")
+      ], true)
+    ];
+  }
+
+  function templateById(id) {
+    var list = templates();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return list[list.length - 1];
+  }
+
+  function templateFor(issuer, product) {
+    var slug = cardsApi() ? cardsApi().slugIssuer(issuer || "") : String(issuer || "");
+    var name = normalize(product);
+    var list = templates();
+    for (var i = 0; i < list.length; i++) {
+      var template = list[i];
+      if (template.id === "flat") continue;
+      if (template.issuer && slug && template.issuer !== slug) continue;
+      var matched = (template.match || []).some(function (phrase) {
+        return name.indexOf(normalize(phrase)) !== -1;
+      });
+      if (matched) return template;
+    }
+    return templateById("flat");
+  }
+
+  function applyTemplate(template, card, previous) {
+    var profile = clone(template);
+    delete profile.match;
+    delete profile.label;
+    profile.templateId = template.id;
+    var issuer = (card && card.issuer) || template.issuer || "";
+    profile.issuer = cardsApi() ? cardsApi().slugIssuer(issuer) : issuer;
+    profile.last4 = String((card && card.last4) || "");
+    profile.product = (card && card.product) || template.product || "";
+    profile.cardKey = (card && card.cardKey) || cardKey(profile.issuer, profile.last4);
+    profile.needsRates = template.id === "flat";
+    profile.edited = false;
+    if (previous) {
+      profile.quarterLabel = previous.quarterLabel || "";
+      profile.rotatingActivated = !!previous.rotatingActivated;
+      profile.rotatingCategories = (previous.rotatingCategories || []).slice();
+      profile.customCategory = previous.customCategory || "";
+      profile.edited = true;
+    }
     return profile;
   }
 
   function seedFor(issuer, last4, product) {
-    var seeds = defaultProfiles();
-    var last = String(last4 || "");
-    var slug = cardsApi() ? cardsApi().slugIssuer(issuer) : String(issuer || "");
-    for (var i = 0; i < seeds.length; i++) {
-      if (seeds[i].last4 === last && (!slug || seeds[i].issuer === slug)) return clone(seeds[i]);
-    }
-    var name = normalize(product);
-    for (var j = 0; j < seeds.length; j++) {
-      var seedName = normalize(seeds[j].product);
-      if (seedName.split(" ").length < 2) continue;
-      if (name && name.indexOf(seedName) !== -1) {
-        var named = clone(seeds[j]);
-        named.last4 = last || named.last4;
-        named.issuer = slug || named.issuer;
-        named.cardKey = cardKey(named.issuer, named.last4);
-        if (product) named.product = product;
-        return named;
-      }
-    }
-    return genericProfile(slug || issuer, last, product);
+    return applyTemplate(templateFor(issuer, product), { issuer: issuer, last4: last4, product: product || "" });
   }
 
   function resolveProfile(card, saved) {
@@ -1202,6 +1223,38 @@ function loadCardOffersRates() {
     seeded.cardKey = key;
     if (card.product) seeded.product = card.product;
     return seeded;
+  }
+
+  function useTemplate(profile, templateId) {
+    var card = {
+      issuer: profile.issuer,
+      last4: profile.last4,
+      product: profile.product,
+      cardKey: profile.cardKey
+    };
+    return applyTemplate(templateById(templateId), card, profile);
+  }
+
+  function migrateRates(saved) {
+    var next = { version: 1, profiles: {} };
+    if (!saved || typeof saved !== "object") return next;
+    var source = saved.profiles && typeof saved.profiles === "object" && !saved.profiles.rows ? saved.profiles : null;
+    if (!source && saved.rows) source = { lone: saved };
+    if (!source) return next;
+    Object.keys(source).forEach(function (key) {
+      var profile = source[key];
+      if (!profile || typeof profile !== "object" || !profile.rows) return;
+      var copy = clone(profile);
+      var id = copy.cardKey || key;
+      if (id.indexOf(":") !== -1) {
+        var parts = id.split(":");
+        if (!copy.issuer) copy.issuer = parts[0];
+        if (!copy.last4) copy.last4 = parts[1];
+      }
+      copy.cardKey = id;
+      next.profiles[id] = copy;
+    });
+    return next;
   }
 
   function findRow(profile, category) {
@@ -1433,7 +1486,11 @@ function loadCardOffersRates() {
 
   return {
     CATEGORIES: CATEGORIES,
-    defaultProfiles: defaultProfiles,
+    templates: templates,
+    templateFor: templateFor,
+    templateById: templateById,
+    useTemplate: useTemplate,
+    migrateRates: migrateRates,
     seedFor: seedFor,
     resolveProfile: resolveProfile,
     categoryForQuery: categoryForQuery,
@@ -1454,7 +1511,7 @@ window.CARD_OFFERS_PASTE = "var done=new Function(\"MODE\",decodeURIComponent(\"
 function bootCardOffers() {
   "use strict";
 
-  var APP_VERSION = "10";
+  var APP_VERSION = "11";
   var STORAGE_KEY = "card-offers-library-v1";
   var DEBUG_KEY = "card-offers-debug";
   var searchApi = loadCardOffersSearch();
@@ -1486,10 +1543,9 @@ function bootCardOffers() {
 
   function readRates() {
     try {
-      var parsed = JSON.parse(localStorage.getItem(RATES_KEY) || "");
-      if (parsed && parsed.profiles) return parsed;
+      return ratesApi.migrateRates(JSON.parse(localStorage.getItem(RATES_KEY) || ""));
     } catch (err) { /* ignore broken storage */ }
-    return { version: 1, profiles: {} };
+    return ratesApi.migrateRates(null);
   }
 
   function moneyText(value) {
@@ -1712,7 +1768,6 @@ function bootCardOffers() {
       var card = state.library.cards[key];
       add(card.issuer, card.last4, card.product);
     });
-    ratesApi.defaultProfiles().forEach(function (seed) { add(seed.issuer, seed.last4, seed.product); });
     return list;
   }
 
@@ -1952,7 +2007,12 @@ function bootCardOffers() {
     var section = el("section");
     section.appendChild(el("h2", { class: "section", text: "Earn rates" }));
     section.appendChild(el("p", { class: "quiet", text: "These rates are a starting guess. Verify them in your card app. They stay on this phone." }));
-    cardsForRank().forEach(function (card) {
+    var rankedCards = cardsForRank();
+    if (!rankedCards.length) {
+      section.appendChild(el("p", { text: "Import a card and its earn rates show up here. A Freedom Flex, Amazon Prime Visa, Blue Business Cash, or Citi Custom Cash name fills in a template. Any other card starts at 1%." }));
+      return section;
+    }
+    rankedCards.forEach(function (card) {
       var profile = ratesApi.resolveProfile(card, state.rates.profiles);
       var key = profile.cardKey;
       var row = el("div", { class: "panel rate-card" });
@@ -1979,6 +2039,21 @@ function bootCardOffers() {
 
   function earnEditor(profile) {
     var editor = el("div", { class: "rate-editor" });
+    var templateLabel = el("label", { text: "Template" });
+    var picker = el("select", {
+      class: "field",
+      "data-rate": "template",
+      "data-card": profile.cardKey,
+      "aria-label": "Earn rate template"
+    });
+    var current = profile.templateId || ratesApi.templateFor(profile.issuer, profile.product).id;
+    ratesApi.templates().forEach(function (template) {
+      var option = el("option", { value: template.id, text: template.label });
+      if (template.id === current) option.setAttribute("selected", "selected");
+      picker.appendChild(option);
+    });
+    templateLabel.appendChild(picker);
+    editor.appendChild(templateLabel);
     editor.appendChild(el("p", { class: "quiet", text: "Starting guess. Verify in your card app." }));
     if (profile.needsRates) editor.appendChild(el("p", { text: "Set your rates. Until you do, this card counts as 1% on everything." }));
     var hasRotating = (profile.rows || []).some(function (item) { return item.category === "rotating"; });
@@ -2532,6 +2607,7 @@ function bootCardOffers() {
     else if (kind === "quarter") profile = ratesApi.setRotating(profile, profile.rotatingCategories, profile.rotatingActivated, node.value);
     else if (kind === "activated") profile = ratesApi.setRotating(profile, profile.rotatingCategories, node.checked, profile.quarterLabel);
     else if (kind === "custom") profile = ratesApi.setCustomCategory(profile, node.value);
+    else if (kind === "template") profile = ratesApi.useTemplate(profile, node.value);
     else return;
     commitProfile(profile);
   }
