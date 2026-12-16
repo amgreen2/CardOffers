@@ -133,6 +133,24 @@ button { cursor: pointer; }
   outline: none;
 }
 
+.status {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0 0 0.7rem;
+  padding: 0.85rem 1rem;
+  border-radius: 18px;
+  background: var(--green-soft);
+  overflow-wrap: anywhere;
+}
+
+.status p { margin: 0.15rem 0; max-width: 100%; overflow-wrap: anywhere; }
+
+.status-title { font-weight: 700; }
+
+.status.unknown { background: var(--soon-bg); }
+
 .best-controls {
   display: flex;
   flex-wrap: wrap;
@@ -140,6 +158,12 @@ button { cursor: pointer; }
   margin: 0 0 0.8rem;
   min-width: 0;
   max-width: 100%;
+}
+
+.best-controls.needs-category {
+  box-shadow: 0 0 0 2px var(--soon);
+  border-radius: 16px;
+  padding: 0.45rem;
 }
 
 .best-controls label {
@@ -577,32 +601,23 @@ function loadCardOffersSearch() {
     ].join(" "));
   }
 
-  function tokenHit(tokens, queryToken) {
-    for (var i = 0; i < tokens.length; i++) {
-      var token = tokens[i];
-      if (token === queryToken) return true;
-      if (queryToken.length >= 3 && token.indexOf(queryToken) === 0) return true;
-      if (queryToken.length >= 4 && token.indexOf(queryToken) !== -1) return true;
-    }
-    return false;
+  function wordsMatch(query, text) {
+    var qWords = normalize(query).split(" ").filter(function (word) { return word.length >= 3; });
+    var tWords = normalize(text).split(" ").filter(Boolean);
+    if (!qWords.length || !tWords.length) return false;
+    return qWords.every(function (qWord) {
+      return tWords.some(function (tWord) {
+        return tWord === qWord || tWord.indexOf(qWord) === 0;
+      });
+    });
   }
 
   function scoreQuery(query, offer) {
     var q = normalize(query);
     if (!q) return { match: true, rank: 5 };
-    var merchant = normalize(offer.merchant || "");
-    var hay = haystack(offer);
-    if (merchant.indexOf(q) !== -1) return { match: true, rank: 0 };
-    if (hay.indexOf(q) !== -1) return { match: true, rank: 1 };
-    var qTokens = q.split(" ").filter(Boolean);
-    var merchantTokens = merchant.split(" ").filter(Boolean);
-    if (qTokens.every(function (qt) { return tokenHit(merchantTokens, qt); })) {
-      return { match: true, rank: 2 };
-    }
-    var hayTokens = hay.split(" ").filter(Boolean);
-    if (qTokens.every(function (qt) { return tokenHit(hayTokens, qt) || hay.indexOf(qt) !== -1; })) {
-      return { match: true, rank: 3 };
-    }
+    var merchant = offer.merchant || "";
+    if (wordsMatch(q, merchant)) return { match: true, rank: 0 };
+    if (wordsMatch(q, haystack(offer))) return { match: true, rank: 1 };
     return { match: false, rank: 9 };
   }
 
@@ -728,6 +743,7 @@ function loadCardOffersSearch() {
 
   return {
     normalize: normalize,
+    wordsMatch: wordsMatch,
     scoreQuery: scoreQuery,
     daysUntil: daysUntil,
     searchOffers: searchOffers,
@@ -1110,6 +1126,7 @@ function loadCardOffersRates() {
     { id: "walmart", label: "Walmart" },
     { id: "home", label: "Home improvement" },
     { id: "wholesale", label: "Wholesale clubs" },
+    { id: "discount", label: "Discount stores" },
     { id: "office", label: "Office supplies" },
     { id: "telecom", label: "Internet, cable, and phone" },
     { id: "rotating", label: "Rotating quarterly categories" },
@@ -1130,7 +1147,18 @@ function loadCardOffersRates() {
     { category: "wholesale", names: ["costco", "sam s club", "sams club"] },
     { category: "transit", names: ["lyft", "uber"] },
     { category: "office", names: ["office depot", "officemax", "office max", "staples"] },
-    { category: "telecom", names: ["at and t", "att", "spectrum", "verizon", "t mobile", "tmobile", "xfinity"] }
+    { category: "telecom", names: ["at and t", "att", "spectrum", "verizon", "t mobile", "tmobile", "xfinity"] },
+    { category: "discount", display: "Ollie's Bargain Outlet", names: ["ollie's bargain outlet", "ollies bargain outlet", "ollie's", "ollies", "ollie"] },
+    { category: "discount", display: "Dollar General", names: ["dollar general"] },
+    { category: "discount", display: "Dollar Tree", names: ["dollar tree"] },
+    { category: "discount", display: "Family Dollar", names: ["family dollar"] },
+    { category: "discount", display: "Five Below", names: ["five below"] },
+    { category: "discount", display: "Big Lots", names: ["big lots"] },
+    { category: "discount", display: "TJ Maxx", names: ["tj maxx", "t j maxx", "tjmaxx"] },
+    { category: "discount", display: "Marshalls", names: ["marshalls"] },
+    { category: "discount", display: "Ross", names: ["ross dress for less", "ross"] },
+    { category: "discount", display: "HomeGoods", names: ["home goods", "homegoods"] },
+    { category: "discount", display: "Burlington", names: ["burlington"] }
   ];
 
   function searchApi() {
@@ -1181,7 +1209,12 @@ function loadCardOffersRates() {
     var list = [];
     PLACES.forEach(function (place) {
       (place.names || []).forEach(function (name) {
-        list.push({ category: place.category, note: place.note || "", name: normalize(name) });
+        list.push({
+        category: place.category,
+        note: place.note || "",
+        name: normalize(name),
+        display: place.display || name
+      });
       });
     });
     list.sort(function (a, b) { return b.name.length - a.name.length; });
@@ -1203,14 +1236,20 @@ function loadCardOffersRates() {
 
   function categoryForQuery(query) {
     var q = normalize(query);
-    if (!q) return { id: "everything", label: categoryLabel("everything"), note: "" };
+    if (!q) return { id: "everything", label: categoryLabel("everything"), note: "", recognized: false, storeName: "" };
     var names = placeNames();
     for (var i = 0; i < names.length; i++) {
       var name = names[i].name;
       if (!name || !phraseHit(q, name)) continue;
-      return { id: names[i].category, label: categoryLabel(names[i].category), note: names[i].note || "" };
+      return {
+        id: names[i].category,
+        label: categoryLabel(names[i].category),
+        note: names[i].note || "",
+        recognized: true,
+        storeName: names[i].display
+      };
     }
-    return { id: "everything", label: categoryLabel("everything"), note: "" };
+    return { id: "everything", label: categoryLabel("everything"), note: "", recognized: false, storeName: "" };
   }
 
   function row(category, percent, note) {
@@ -1480,13 +1519,13 @@ function loadCardOffersRates() {
 
   function sameStore(query, merchant) {
     var api = searchApi();
-    var offer = { merchant: merchant || "" };
-    if (api && api.scoreQuery(query, offer).match) return true;
-    var q = normalize(query);
-    var name = normalize(merchant);
-    if (name.length >= 3 && q.indexOf(name) !== -1) return true;
-    if (q.length >= 3 && name.indexOf(q) !== -1) return true;
-    return false;
+    if (api && api.wordsMatch) return api.wordsMatch(query, merchant);
+    var qWords = normalize(query).split(" ").filter(function (word) { return word.length >= 3; });
+    var mWords = normalize(merchant).split(" ").filter(Boolean);
+    if (!qWords.length || !mWords.length) return false;
+    return qWords.every(function (qWord) {
+      return mWords.some(function (mWord) { return mWord === qWord || mWord.indexOf(qWord) === 0; });
+    });
   }
 
   function offerDollars(offer, spend) {
@@ -1541,8 +1580,26 @@ function loadCardOffersRates() {
     var now = options.now instanceof Date ? options.now : new Date(options.now || Date.now());
     var saved = options.profiles || {};
     if (!normalize(query)) {
-      return { query: "", category: category, categoryLabel: categoryLabel(category), categoryNote: "", spend: spend, cards: [] };
+      return {
+        query: "",
+        category: category,
+        categoryLabel: categoryLabel(category),
+        categoryNote: "",
+        recognized: false,
+        storeName: "",
+        offerCount: 0,
+        spend: spend,
+        cards: []
+      };
     }
+    var offerCount = 0;
+    (offers || []).forEach(function (offer) {
+      if (!sameStore(query, offer.merchant)) return;
+      var api = searchApi();
+      var days = api ? api.daysUntil(offer.expires, now) : null;
+      if (days != null && days < 0) return;
+      offerCount++;
+    });
     var ranked = (cards || []).map(function (card) {
       var profile = resolveProfile(card, saved);
       var rate = rateFor(profile, category);
@@ -1577,6 +1634,9 @@ function loadCardOffersRates() {
       category: category,
       categoryLabel: categoryLabel(category),
       categoryNote: options.category ? "" : found.note,
+      recognized: !!found.recognized,
+      storeName: found.storeName || "",
+      offerCount: offerCount,
       spend: spend,
       cards: ranked
     };
@@ -1643,6 +1703,7 @@ function loadCardOffersRates() {
     seedFor: seedFor,
     resolveProfile: resolveProfile,
     categoryForQuery: categoryForQuery,
+    sameStore: sameStore,
     categoryLabel: categoryLabel,
     categoryIdFromText: categoryIdFromText,
     rateFor: rateFor,
@@ -1660,7 +1721,7 @@ window.CARD_OFFERS_PASTE = "var done=new Function(\"MODE\",decodeURIComponent(\"
 function bootCardOffers() {
   "use strict";
 
-  var APP_VERSION = "12";
+  var APP_VERSION = "13";
   var STORAGE_KEY = "card-offers-library-v1";
   var DEBUG_KEY = "card-offers-debug";
   var searchApi = loadCardOffersSearch();
@@ -1669,6 +1730,7 @@ function bootCardOffers() {
   var sampleApi = loadCardOffersSample();
   var ratesApi = loadCardOffersRates();
   var RATES_KEY = "card-offers-rates-v1";
+  var STORE_KEY = "card-offers-store-categories-v1";
   var root = document.getElementById("app");
   var state = {
     library: libraryApi.emptyLibrary(),
@@ -1687,8 +1749,26 @@ function bootCardOffers() {
     spend: 25,
     categoryOverride: "",
     rateKey: "",
-    rates: readRates()
+    rates: readRates(),
+    storeCategories: readStoreCategories()
   };
+
+  function readStoreCategories() {
+    try {
+      var parsed = JSON.parse(localStorage.getItem(STORE_KEY) || "");
+      if (parsed && typeof parsed === "object") return parsed;
+    } catch (err) { /* ignore broken storage */ }
+    return {};
+  }
+
+  function rememberStoreCategory(query, categoryId) {
+    var key = searchApi.normalize(query);
+    if (!key) return;
+    if (!state.storeCategories) state.storeCategories = {};
+    if (categoryId) state.storeCategories[key] = categoryId;
+    else delete state.storeCategories[key];
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state.storeCategories)); } catch (err) { /* keep the in-memory copy */ }
+  }
 
   function readRates() {
     try {
@@ -1973,7 +2053,7 @@ function bootCardOffers() {
       if (card.inactiveRotating) article.appendChild(el("p", { class: "quiet", text: "This quarter’s 5% list includes this category, but it is not marked activated." }));
       if (card.needsRates) article.appendChild(el("p", { class: "set-rates", text: "Set your rates" }));
       if (card.offer) {
-        var offerLine = card.offer.rewardText || "Offer";
+        var offerLine = (card.offer.merchant ? card.offer.merchant + " · " : "") + (card.offer.rewardText || "Offer");
         if (card.offer.expires) offerLine += " · " + searchApi.formatWhen(card.offer.expires, new Date());
         article.appendChild(el("p", { class: "offer-line", text: offerLine }));
         if (card.offer.belowMinimum) article.appendChild(el("p", { class: "quiet", text: "The offer needs a higher purchase, so it is not counted at " + moneyText(ranked.spend) + "." }));
@@ -1985,6 +2065,57 @@ function bootCardOffers() {
       box.appendChild(article);
     });
     return box;
+  }
+
+  function quotedQuery() {
+    return "\u201c" + String(state.query || "").trim() + "\u201d";
+  }
+
+  function statusNode() {
+    var query = String(state.query || "").trim();
+    if (!query) return null;
+    var found = ratesApi.categoryForQuery(query);
+    var picked = state.categoryOverride || "";
+    var known = found.recognized || !!picked;
+    var banner = el("div", { class: known ? "status known" : "status unknown", role: "status" });
+    var title = "";
+    if (found.recognized && !picked) title = found.storeName + " \u00b7 " + found.label;
+    else if (picked) title = (found.storeName || query) + " \u00b7 " + ratesApi.categoryLabel(picked);
+    else title = "We don't know " + quotedQuery() + " yet \u2014 ranked by everything-else rates. Pick a category below if you know it.";
+    banner.appendChild(el("p", { class: "status-title", text: title }));
+    var ranked = ratesApi.rankCards(cardsForRank(), libraryApi.flatten(state.library), query, {
+      spend: state.spend,
+      category: picked,
+      profiles: state.rates.profiles,
+      now: new Date()
+    });
+    var count = ranked.offerCount || 0;
+    var offers = count === 0 ? "No captured offers for " + quotedQuery() : (count === 1 ? "1 offer found" : count + " offers found");
+    banner.appendChild(el("p", { text: offers }));
+    return banner;
+  }
+
+  function markCategoryPicker() {
+    var controls = document.querySelector(".best-controls");
+    if (!controls) return;
+    var query = String(state.query || "").trim();
+    var found = query ? ratesApi.categoryForQuery(query) : { recognized: true };
+    var unknown = !!query && !found.recognized && !state.categoryOverride;
+    if (unknown) controls.classList.add("needs-category");
+    else controls.classList.remove("needs-category");
+  }
+
+  function syncCategorySelect() {
+    var select = document.getElementById("best-category");
+    if (!select) return;
+    var wanted = state.categoryOverride || "";
+    var options = select.querySelectorAll("option");
+    for (var i = 0; i < options.length; i++) {
+      var on = options[i].value === wanted;
+      options[i].selected = on;
+      if (on) options[i].setAttribute("selected", "selected");
+      else options[i].removeAttribute("selected");
+    }
   }
 
   function resultsNode() {
@@ -2077,6 +2208,10 @@ function bootCardOffers() {
     if (state.query) wrap.appendChild(el("button", { type: "button", class: "clear", "data-action": "clear-query", text: "Clear" }));
     form.appendChild(wrap);
     view.appendChild(form);
+    var status = el("div", { id: "store-status" });
+    var statusBody = statusNode();
+    if (statusBody) status.appendChild(statusBody);
+    view.appendChild(status);
     var controls = el("div", { class: "best-controls" });
     var spendLabel = el("label", { text: "Purchase amount" });
     spendLabel.appendChild(el("input", {
@@ -2103,6 +2238,9 @@ function bootCardOffers() {
     categoryLabel.appendChild(category);
     controls.appendChild(spendLabel);
     controls.appendChild(categoryLabel);
+    var queryNow = String(state.query || "").trim();
+    var knownNow = queryNow && (ratesApi.categoryForQuery(queryNow).recognized || state.categoryOverride);
+    if (queryNow && !knownNow) controls.className += " needs-category";
     view.appendChild(controls);
     if (Object.keys(state.library.cards).length) view.appendChild(chipButtons());
     view.appendChild(resultsNode());
@@ -2501,6 +2639,13 @@ function bootCardOffers() {
     }
     var fresh = resultsNode();
     existing.replaceWith(fresh);
+    var statusSlot = document.getElementById("store-status");
+    if (statusSlot) {
+      while (statusSlot.firstChild) statusSlot.removeChild(statusSlot.firstChild);
+      var nextStatus = statusNode();
+      if (nextStatus) statusSlot.appendChild(nextStatus);
+    }
+    markCategoryPicker();
     var chips = document.querySelector(".chips");
     if (chips) chips.replaceWith(chipButtons());
   }
@@ -2748,6 +2893,8 @@ function bootCardOffers() {
   root.addEventListener("input", function (event) {
     if (event.target && event.target.id === "q") {
       state.query = event.target.value;
+      state.categoryOverride = state.storeCategories[searchApi.normalize(state.query)] || "";
+      syncCategorySelect();
       updateResults();
       var wrap = document.querySelector(".search-wrap");
       var clear = wrap && wrap.querySelector("[data-action='clear-query']");
@@ -2783,6 +2930,7 @@ function bootCardOffers() {
   root.addEventListener("change", function (event) {
     if (event.target && event.target.id === "best-category") {
       state.categoryOverride = event.target.value || "";
+      rememberStoreCategory(state.query, state.categoryOverride);
       updateResults();
       return;
     }
