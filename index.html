@@ -601,13 +601,22 @@ function loadCardOffersSearch() {
     ].join(" "));
   }
 
+  function matchWords(value) {
+    var words = normalize(value).split(" ").filter(Boolean);
+    var kept = words.filter(function (word) {
+      return word !== "www" && word !== "com" && word !== "net" && word !== "org";
+    });
+    return kept.length ? kept : words;
+  }
+
   function wordsMatch(query, text) {
-    var qWords = normalize(query).split(" ").filter(function (word) { return word.length >= 3; });
-    var tWords = normalize(text).split(" ").filter(Boolean);
+    var qWords = matchWords(query);
+    var tWords = matchWords(text);
     if (!qWords.length || !tWords.length) return false;
     return qWords.every(function (qWord) {
       return tWords.some(function (tWord) {
-        return tWord === qWord || tWord.indexOf(qWord) === 0;
+        if (tWord === qWord) return true;
+        return qWord.length >= 3 && tWord.indexOf(qWord) === 0;
       });
     });
   }
@@ -1520,11 +1529,18 @@ function loadCardOffersRates() {
   function sameStore(query, merchant) {
     var api = searchApi();
     if (api && api.wordsMatch) return api.wordsMatch(query, merchant);
-    var qWords = normalize(query).split(" ").filter(function (word) { return word.length >= 3; });
-    var mWords = normalize(merchant).split(" ").filter(Boolean);
+    var qWords = normalize(query).split(" ").filter(function (word) {
+      return word && word !== "www" && word !== "com" && word !== "net" && word !== "org";
+    });
+    var mWords = normalize(merchant).split(" ").filter(function (word) {
+      return word && word !== "www" && word !== "com" && word !== "net" && word !== "org";
+    });
     if (!qWords.length || !mWords.length) return false;
     return qWords.every(function (qWord) {
-      return mWords.some(function (mWord) { return mWord === qWord || mWord.indexOf(qWord) === 0; });
+      return mWords.some(function (mWord) {
+        if (mWord === qWord) return true;
+        return qWord.length >= 3 && mWord.indexOf(qWord) === 0;
+      });
     });
   }
 
@@ -1721,7 +1737,7 @@ window.CARD_OFFERS_PASTE = "var done=new Function(\"MODE\",decodeURIComponent(\"
 function bootCardOffers() {
   "use strict";
 
-  var APP_VERSION = "13";
+  var APP_VERSION = "14";
   var STORAGE_KEY = "card-offers-library-v1";
   var DEBUG_KEY = "card-offers-debug";
   var searchApi = loadCardOffersSearch();
